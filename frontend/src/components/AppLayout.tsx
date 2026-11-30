@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { logout, type AuthSession } from '../api/auth'
 import type { SessionContext } from '../hooks/useSession'
-import { Alert } from './Alert'
 import { CloseIcon, HomeIcon, LogoutIcon, MenuIcon, UserIcon } from './icons'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
@@ -37,8 +36,6 @@ function initials(name: string) {
  */
 export function AppLayout({ session, onSessionChange, onSignedOut }: AppLayoutProps) {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [logoutError, setLogoutError] = useState<string>()
-  const [isSigningOut, setIsSigningOut] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLElement>(null)
   const { user } = session
@@ -60,17 +57,10 @@ export function AppLayout({ session, onSessionChange, onSignedOut }: AppLayoutPr
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [isMenuOpen])
 
+  // Cerrar sesión borra el token de este navegador.
   async function handleLogout() {
-    setLogoutError(undefined)
-    setIsSigningOut(true)
-
-    try {
-      await logout()
-      onSignedOut()
-    } catch {
-      setLogoutError('No se pudo cerrar la sesión. Intenta de nuevo.')
-      setIsSigningOut(false)
-    }
+    await logout()
+    onSignedOut()
   }
 
   const menuButton = (
@@ -94,7 +84,7 @@ export function AppLayout({ session, onSessionChange, onSignedOut }: AppLayoutPr
       <a className="skip-link" href="#contenido">
         Saltar al contenido
       </a>
-      <SiteHeader wide barEnd={menuButton} />
+      <SiteHeader wide barStart={menuButton} />
 
       <div className="app-body">
         <aside
@@ -127,15 +117,9 @@ export function AppLayout({ session, onSessionChange, onSignedOut }: AppLayoutPr
             </nav>
 
             <div className="sidebar__footer">
-              {logoutError && <Alert notice={{ tone: 'error', message: logoutError }} />}
-              <button
-                className="button button--block sidebar__logout"
-                type="button"
-                onClick={handleLogout}
-                disabled={isSigningOut}
-              >
+              <button className="button button--block sidebar__logout" type="button" onClick={handleLogout}>
                 <LogoutIcon className="button__icon" />
-                {isSigningOut ? 'Cerrando…' : 'Cerrar sesión'}
+                Cerrar sesión
               </button>
             </div>
           </div>

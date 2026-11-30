@@ -1,8 +1,8 @@
 /*
- * Identidad tomada de escom.ipn.mx, sin el contenido del Gobierno de México:
- * - Franja guinda arriba (#6C1D45), solo con enlaces al IPN y a ESCOM.
+ * Identidad tomada de escom.ipn.mx, sin elementos del Gobierno de México:
  * - Franja blanca con el logo del IPN y barra azul con el degradado de su menú
  *   (#005580 → #006699 → #0099E6) y el escudo de ESCOM en una pestaña blanca.
+ * - Escudo del IPN de fondo como marca de agua.
  * - Pie de página gris oscuro (#333).
  * - Lato para el texto y Raleway para los títulos.
  */
@@ -21,15 +21,12 @@
   --primary-ink: #00405f;
   --on-primary: #ffffff;
   --bar-gradient: linear-gradient(180deg, #005580 0%, #006699 75%, #0099e6 100%);
-  /* Solo para la franja superior y el logo del IPN; no se usa como acento. */
-  --ipn-guinda: #6c1d45;
   --footer-bg: #333333;
   --danger: #a4231b;
   --danger-bg: #fdecea;
   --success: #1d6b3a;
   --success-bg: #e6f4ea;
 
-  --strip-h: 2.75rem;
   --band-h: 5rem;
   --bar-h: 3.75rem;
   --sidebar-w: 16rem;
@@ -44,7 +41,6 @@
 
 @media (max-width: 959px) {
   :root {
-    --strip-h: 2.25rem;
     --band-h: 4rem;
     --bar-h: 3.25rem;
   }
@@ -56,9 +52,10 @@
   box-sizing: border-box;
 }
 
+/* Escudo del IPN de fondo como marca de agua (la transparencia ya viene en la imagen). */
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--bg) url('./assets/logos/ipn-marca-agua.png') center / auto min(70vh, 90vw) no-repeat fixed;
   color: var(--text);
 }
 
@@ -120,49 +117,11 @@ a {
 
 /* ---------- Encabezado ---------- */
 
-/* Al desplazarse se ocultan las franjas guinda y blanca y la barra azul queda fija arriba. */
+/* Al desplazarse se oculta la franja blanca y la barra azul queda fija arriba. */
 .site-header {
   position: sticky;
-  top: calc(-1 * (var(--strip-h) + var(--band-h)));
+  top: calc(-1 * var(--band-h));
   z-index: 30;
-}
-
-.site-header__strip {
-  height: var(--strip-h);
-  background: var(--ipn-guinda);
-  color: #ffffff;
-}
-
-.site-header__links {
-  display: flex;
-  align-self: stretch;
-  margin-left: auto;
-}
-
-.site-header__links a {
-  display: flex;
-  align-items: center;
-  padding-inline: 1rem;
-  color: #ffffff;
-  border-left: 1px solid rgba(255, 255, 255, 0.25);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-decoration: none;
-  text-transform: uppercase;
-}
-
-.site-header__links a:last-child {
-  border-right: 1px solid rgba(255, 255, 255, 0.25);
-}
-
-.site-header__links a:hover {
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.site-header__links a:focus-visible {
-  outline: 2px solid #ffffff;
-  outline-offset: -4px;
 }
 
 .site-header__band {
@@ -215,31 +174,21 @@ a {
 }
 
 .site-header__title {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   font-family: var(--font-heading);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.15;
-}
-
-.site-header__subtitle {
-  font-family: var(--font-body);
-  font-size: 0.8125rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  opacity: 0.92;
 }
 
 .menu-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   width: 2.75rem;
   height: 2.75rem;
-  margin-left: auto;
   padding: 0;
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
@@ -281,7 +230,6 @@ a {
 }
 
 @media (max-width: 479px) {
-  .site-header__subtitle,
   .band-user__name {
     display: none;
   }
@@ -451,6 +399,7 @@ a {
 }
 
 @media (max-width: 959px) {
+  /* En pantallas chicas el menú se abre desde la izquierda, del lado del botón. */
   .sidebar {
     position: fixed;
     inset: 0 auto 0 0;

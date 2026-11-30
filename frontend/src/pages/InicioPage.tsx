@@ -14,7 +14,6 @@ export function InicioPage() {
 
       <div className="page__header">
         <h1>Bienvenido a MiESCOM, {session.user.displayName}</h1>
-        <p className="muted">Registro de actividades culturales y deportivas de ESCOM.</p>
       </div>
 
       {notice && <Alert notice={notice} />}

@@ -1,11 +1,12 @@
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MiESCOM.Api.Alumnos;
 using MiESCOM.Api.Auth;
 using MiESCOM.Api.Data;
 using MiESCOM.Api.Email;
+using MiESCOM.Api.Integraciones;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -24,44 +25,36 @@ builder.Services.AddDbContext<MiEscomDbContext>(options => options
     .UseSnakeCaseNamingConvention());
 
 var sessionSettings = SessionSettings.FromConfiguration(builder.Configuration);
+var jwtSettings = JwtSettings.FromConfiguration(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(sessionSettings);
+builder.Services.AddSingleton(jwtSettings);
+builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton(EmailSettings.FromConfiguration(builder.Configuration, builder.Environment));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddProblemDetails();
 
+// Autenticación con tokens JWT en el encabezado Authorization: Bearer.
 builder.Services
-    .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
-    .AddCookie(options =>
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
     {
-        options.Cookie.Name = "miescom.auth";
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Strict;
-        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest
-            : CookieSecurePolicy.Always;
-        // La sesión caduca tras el tiempo de inactividad configurado (Session:IdleTimeoutMinutes).
-        options.ExpireTimeSpan = sessionSettings.IdleTimeout;
-        options.SlidingExpiration = true;
-        options.Events.OnValidatePrincipal = SessionValidation.ValidateAsync;
-
-        // Es una API: responde con códigos de estado en lugar de redirigir a una página de login.
-        options.Events.OnRedirectToLogin = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return Task.CompletedTask;
-        };
-        options.Events.OnRedirectToAccessDenied = context =>
-        {
-            context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            return Task.CompletedTask;
-        };
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = jwtSettings.ValidationParameters();
+        options.Events = new JwtBearerEvents { OnTokenValidated = TokenValidation.ValidateAsync };
     });
 
 builder.Services.AddAuthorizationBuilder()
+    .AddPolicy(AuthClaims.AlumnoPolicy, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireRole(AuthClaims.AlumnoRole))
     .AddPolicy(AuthClaims.PasswordChangedPolicy, policy => policy
         .RequireAuthenticatedUser()
-        .RequireAssertion(context => !context.User.MustChange()));
+        .RequireRole(AuthClaims.AlumnoRole)
+        .RequireAssertion(context => !context.User.MustChange()))
+    .AddPolicy(AuthClaims.IntegracionPolicy, policy => policy
+        .RequireAuthenticatedUser()
+        .RequireRole(AuthClaims.IntegracionRole));
 
 // Límite de intentos por dirección de red, porque las boletas son fáciles de adivinar.
 var loginPerMinute = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 10);
@@ -89,6 +82,12 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+if (jwtSettings.IsKeyGenerated)
+{
+    app.Logger.LogWarning(
+        "No hay Jwt:Key configurada: se generó una llave temporal. Al reiniciar el backend habrá que volver a iniciar sesión.");
+}
+
 if (app.Environment.IsDevelopment())
 {
     await InicializadorBaseDeDatos.PrepararParaDesarrolloAsync(app);
@@ -105,5 +104,6 @@ app.UseRateLimiter();
 
 app.MapAuthEndpoints();
 app.MapAlumnoEndpoints();
+app.MapIntegracionEndpoints();
 
 app.Run();

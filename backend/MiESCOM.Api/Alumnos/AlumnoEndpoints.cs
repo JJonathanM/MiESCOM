@@ -9,20 +9,41 @@ public static class AlumnoEndpoints
 {
     public static void MapAlumnoEndpoints(this IEndpointRouteBuilder app)
     {
-        // Exige sesión y haber cambiado la contraseña temporal.
+        // Exigen un token JWT de alumno que ya cambió la contraseña temporal.
         var alumnos = app.MapGroup("/api/alumnos").RequireAuthorization(AuthClaims.PasswordChangedPolicy);
 
         alumnos.MapGet("/me", GetMiPerfil);
+        alumnos.MapGet("/{boleta}", GetPerfilPorBoleta);
     }
 
-    /// <summary>Datos del alumno con sesión y su situación académica más reciente.</summary>
-    private static async Task<IResult> GetMiPerfil(
+    /// <summary>Datos del alumno dueño del token.</summary>
+    private static Task<IResult> GetMiPerfil(
         ClaimsPrincipal user,
+        MiEscomDbContext db,
+        CancellationToken cancellationToken) =>
+        PerfilAsync(user.Boleta(), db, cancellationToken);
+
+    /// <summary>
+    /// Datos de un alumno por su boleta. Solo el propio alumno puede consultarlos: cualquier otra
+    /// boleta responde 403, aunque exista.
+    /// </summary>
+    private static Task<IResult> GetPerfilPorBoleta(
+        string boleta,
+        ClaimsPrincipal user,
+        MiEscomDbContext db,
+        CancellationToken cancellationToken) =>
+        boleta == user.Boleta()
+            ? PerfilAsync(boleta, db, cancellationToken)
+            : Task.FromResult(Results.Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                detail: "Solo puedes consultar tu propia información."));
+
+    /// <summary>Datos del alumno y su situación académica más reciente.</summary>
+    private static async Task<IResult> PerfilAsync(
+        string boleta,
         MiEscomDbContext db,
         CancellationToken cancellationToken)
     {
-        var boleta = user.Boleta();
-
         var alumno = await db.Alumnos
             .AsNoTracking()
             .Include(a => a.PeriodoIngreso)

@@ -1,6 +1,6 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using MiESCOM.Api.Data;
 using MiESCOM.Api.Email;
@@ -20,20 +20,20 @@ public static class AuthEndpoints
         var auth = app.MapGroup("/api/auth");
 
         auth.MapPost("/login", Login).RequireRateLimiting(LoginRateLimit);
-        auth.MapPost("/logout", Logout);
-        auth.MapGet("/me", GetCurrentUser).RequireAuthorization();
+        auth.MapGet("/me", GetCurrentUser).RequireAuthorization(AuthClaims.AlumnoPolicy);
         auth.MapPost("/registro", Registro).RequireRateLimiting(RegistroRateLimit);
         auth.MapPost("/cambiar-password", CambiarPassword)
-            .RequireAuthorization()
+            .RequireAuthorization(AuthClaims.AlumnoPolicy)
             .RequireRateLimiting(LoginRateLimit);
+        auth.MapPost("/integracion/token", TokenIntegracion).RequireRateLimiting(LoginRateLimit);
     }
 
+    /// <summary>Inicia sesión y entrega el token JWT que el frontend envía en cada petición.</summary>
     private static async Task<IResult> Login(
         LoginRequest request,
         MiEscomDbContext db,
         PasswordHasher hasher,
-        SessionSettings session,
-        HttpContext httpContext,
+        TokenService tokens,
         CancellationToken cancellationToken)
     {
         if (!BoletaFormat.IsValid(request.Boleta))
@@ -82,26 +82,30 @@ public static class AuthEndpoints
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        await httpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            AuthClaims.CreatePrincipal(usuario, usuario.Alumno));
-
-        return Results.Ok(SessionResponse.For(usuario, usuario.Alumno, session));
+        return Results.Ok(SessionResponse.For(usuario, usuario.Alumno, tokens));
     }
 
-    private static async Task Logout(HttpContext httpContext)
+    /// <summary>
+    /// Datos de la sesión y un token nuevo. El frontend lo llama al abrir la página y con la
+    /// actividad del alumno (como máximo una vez por minuto), así el token de 15 minutos se renueva
+    /// mientras haya actividad.
+    /// </summary>
+    private static async Task<IResult> GetCurrentUser(
+        ClaimsPrincipal user,
+        MiEscomDbContext db,
+        TokenService tokens,
+        CancellationToken cancellationToken)
     {
-        await httpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        httpContext.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
+        var boleta = user.Boleta();
+        var usuario = await db.Usuarios
+            .AsNoTracking()
+            .Include(u => u.Alumno)
+            .FirstOrDefaultAsync(u => u.Boleta == boleta, cancellationToken);
 
-    // Cada llamada con sesión válida también reinicia el plazo de inactividad (ver SessionValidation).
-    private static IResult GetCurrentUser(ClaimsPrincipal user, SessionSettings session) =>
-        Results.Ok(new SessionResponse(
-            user.Boleta(),
-            user.FindFirstValue(AuthClaims.DisplayName)!,
-            user.MustChange(),
-            (int)session.IdleTimeout.TotalSeconds));
+        return usuario is null
+            ? Results.Unauthorized()
+            : Results.Ok(SessionResponse.For(usuario, usuario.Alumno, tokens));
+    }
 
     /// <summary>
     /// Crea la cuenta de un alumno que existe en la tabla de alumnos y le envía por correo
@@ -190,8 +194,7 @@ public static class AuthEndpoints
         ClaimsPrincipal user,
         MiEscomDbContext db,
         PasswordHasher hasher,
-        SessionSettings session,
-        HttpContext httpContext,
+        TokenService tokens,
         CancellationToken cancellationToken)
     {
         var boleta = user.Boleta();
@@ -229,16 +232,42 @@ public static class AuthEndpoints
         usuario.PasswordHash = hasher.Hash(nueva);
         usuario.PasswordTemporal = false;
         usuario.IntentosFallidos = 0;
-        // El nuevo sello cierra las sesiones abiertas en otros dispositivos; esta se renueva abajo.
+        // El nuevo sello invalida los tokens de otros dispositivos; aquí se entrega uno nuevo.
         usuario.SelloSeguridad = AuthClaims.NewSecurityStamp();
         await db.SaveChangesAsync(cancellationToken);
 
-        await httpContext.SignInAsync(
-            CookieAuthenticationDefaults.AuthenticationScheme,
-            AuthClaims.CreatePrincipal(usuario, usuario.Alumno));
-
-        return Results.Ok(SessionResponse.For(usuario, usuario.Alumno, session));
+        return Results.Ok(SessionResponse.For(usuario, usuario.Alumno, tokens));
     }
+
+    /// <summary>
+    /// Token para los sistemas externos del profesor (endpoint POST privado). Las credenciales se
+    /// configuran en Integracion:ClientId e Integracion:ClientSecret, fuera del repo.
+    /// </summary>
+    private static IResult TokenIntegracion(
+        TokenIntegracionRequest request,
+        IConfiguration configuration,
+        TokenService tokens)
+    {
+        var clientId = configuration["Integracion:ClientId"];
+        var clientSecret = configuration["Integracion:ClientSecret"];
+
+        var configured = !string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(clientSecret);
+        var valid = configured
+            && FixedTimeEquals(request.ClientId, clientId!)
+            && FixedTimeEquals(request.ClientSecret, clientSecret!);
+
+        if (!valid)
+        {
+            return Results.Unauthorized();
+        }
+
+        var issued = tokens.ForIntegracion(clientId!);
+        return Results.Ok(new TokenIntegracionResponse(issued.Token, "Bearer", issued.ExpiresInSeconds));
+    }
+
+    private static bool FixedTimeEquals(string? value, string expected) =>
+        value is not null
+        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(value), Encoding.UTF8.GetBytes(expected));
 
     private static IResult InvalidBoleta() =>
         Results.ValidationProblem(new Dictionary<string, string[]>
@@ -275,17 +304,32 @@ public static class AuthEndpoints
 
     private sealed record CambiarPasswordRequest(string? PasswordActual, string? PasswordNueva);
 
+    private sealed record TokenIntegracionRequest(string? ClientId, string? ClientSecret);
+
+    private sealed record TokenIntegracionResponse(string Token, string TokenType, int ExpiresIn);
+
+    /// <summary>
+    /// Sesión del alumno. El token se envía en el encabezado Authorization: Bearer y dura
+    /// el tiempo de inactividad (idleTimeoutSeconds).
+    /// </summary>
     private sealed record SessionResponse(
+        string Token,
+        string TokenType,
         string Boleta,
         string DisplayName,
         bool MustChangePassword,
         int IdleTimeoutSeconds)
     {
-        public static SessionResponse For(Usuario usuario, Alumno alumno, SessionSettings session) =>
-            new(
+        public static SessionResponse For(Usuario usuario, Alumno alumno, TokenService tokens)
+        {
+            var issued = tokens.ForAlumno(usuario, alumno);
+            return new(
+                issued.Token,
+                "Bearer",
                 usuario.Boleta,
                 AuthClaims.DisplayNameOf(alumno),
                 usuario.PasswordTemporal,
-                (int)session.IdleTimeout.TotalSeconds);
+                issued.ExpiresInSeconds);
+        }
     }
 }

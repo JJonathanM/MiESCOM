@@ -74,7 +74,6 @@ export function LoginPage({ notice, onSignedIn }: LoginPageProps) {
       <form className="card card--accent form" onSubmit={handleSubmit} noValidate>
         <div className="card__header">
           <h1>Iniciar sesión</h1>
-          <p className="muted">Registro de actividades culturales y deportivas</p>
         </div>
 
         {message && <Alert notice={message} />}

@@ -56,6 +56,21 @@ Todos los datos de prueba son inventados (boletas del año 2099 y correos de dom
 
 **Repetir el registro:** `.\scripts\reiniciar-registro.ps1` borra todas las cuentas y los correos de Mailpit; con una boleta (`.\scripts\reiniciar-registro.ps1 2099630001`) borra solo esa. Los alumnos de prueba se conservan y no hace falta reiniciar el backend.
 
+## API y autenticación
+
+El login entrega un **token JWT** (15 minutos, se renueva con la actividad). Las peticiones autenticadas lo envían en `Authorization: Bearer <token>`.
+
+| Método | Ruta | Autorización |
+|---|---|---|
+| POST | `/api/auth/registro`, `/api/auth/login` | Pública |
+| GET | `/api/auth/me` | JWT de alumno (devuelve un token nuevo) |
+| POST | `/api/auth/cambiar-password` | JWT de alumno |
+| GET | `/api/alumnos/me`, `/api/alumnos/{boleta}` | JWT de alumno; solo sus propios datos (otra boleta → 403) |
+| POST | `/api/auth/integracion/token` | Credenciales de integración (`Integracion:ClientId` y `Integracion:ClientSecret`, fuera del repo) |
+| POST | `/api/integraciones/alumnos` | JWT de integración. Endpoint privado para los sistemas del profesor; el frontend no lo usa |
+
+La llave para firmar los tokens va en `Jwt:Key` (user-secrets o variable de entorno). En desarrollo, si falta, se genera una al arrancar y hay que volver a iniciar sesión después de reiniciar el backend.
+
 ## Estructura
 
 ```
@@ -63,9 +78,10 @@ docker-compose.yml                   # MySQL 8.4 y Mailpit, solo en 127.0.0.1
 scripts/reiniciar-registro.ps1       # Borra cuentas para repetir el registro (desarrollo)
 database/schema.sql                  # SQL del esquema, generado de la migración (solo para leerlo)
 backend/MiESCOM.Api/
-├── Program.cs                       # Configuración: base de datos, cookie, límites de intentos
-├── Auth/                            # Login, registro, cambio de contraseña, sesión
-├── Alumnos/                         # /api/alumnos/me y lectura de la CURP
+├── Program.cs                       # Configuración: base de datos, JWT, políticas, límites de intentos
+├── Auth/                            # Login, registro, cambio de contraseña, tokens JWT
+├── Alumnos/                         # GET del perfil (solo datos propios) y lectura de la CURP
+├── Integraciones/                   # POST privado para sistemas externos
 ├── Data/                            # Tablas (Entity Framework Core), migraciones y datos de prueba
 └── Email/                           # Envío de correos (MailKit)
 frontend/src/

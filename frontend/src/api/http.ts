@@ -1,4 +1,5 @@
 const CONNECTION_ERROR = 'No se pudo conectar con el servidor. Intenta de nuevo.'
+const TOKEN_KEY = 'miescom.token'
 
 /** Error de la API con el mensaje que envía el servidor (campo "detail" de ProblemDetails). */
 export class ApiError extends Error {
@@ -12,6 +13,47 @@ export class ApiError extends Error {
     this.field = field
   }
 }
+
+// ---------- Token JWT ----------
+// Se guarda en sessionStorage: sobrevive a recargar la página, pero se borra al cerrar la
+// pestaña (útil en computadoras compartidas). Dura 15 minutos y se renueva con la actividad.
+
+export function getToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setToken(token: string | null) {
+  try {
+    if (token) {
+      sessionStorage.setItem(TOKEN_KEY, token)
+    } else {
+      sessionStorage.removeItem(TOKEN_KEY)
+    }
+  } catch {
+    // Sin acceso al almacenamiento (modo privado estricto): la sesión dura mientras no se recargue.
+  }
+}
+
+/** Petición con el token en el encabezado Authorization: Bearer. Si el servidor responde 401, lo borra. */
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers)
+  const token = getToken()
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const response = await fetch(url, { ...init, headers })
+  if (response.status === 401) {
+    setToken(null)
+  }
+  return response
+}
+
+// ---------- Errores ----------
 
 // Respuestas cuyo mensaje escribe la aplicación para el alumno. En los demás errores 5xx
 // el mensaje puede traer detalles internos (por ejemplo, de la base de datos), así que
@@ -39,10 +81,11 @@ export function errorMessage(cause: unknown): string {
   return cause instanceof ApiError ? cause.message : CONNECTION_ERROR
 }
 
-export async function postJson(url: string, body: unknown): Promise<Response> {
-  return fetch(url, {
+export async function postJson(url: string, body: unknown, { auth = false } = {}): Promise<Response> {
+  const init: RequestInit = {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  })
+  }
+  return auth ? authFetch(url, init) : fetch(url, init)
 }

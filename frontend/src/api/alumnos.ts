@@ -1,4 +1,4 @@
-import { toApiError } from './http'
+import { authFetch, toApiError } from './http'
 
 export type AlumnoPerfil = {
   boleta: string
@@ -37,8 +37,9 @@ export type AlumnoPerfil = {
   } | null
 }
 
+/** GET autenticado con el token JWT: solo devuelve los datos del dueño del token. */
 export async function getMiPerfil(signal?: AbortSignal): Promise<AlumnoPerfil> {
-  const response = await fetch('/api/alumnos/me', { signal })
+  const response = await authFetch('/api/alumnos/me', { signal })
 
   if (!response.ok) {
     throw await toApiError(response)

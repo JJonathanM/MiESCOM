@@ -1,6 +1,4 @@
-import { useState } from 'react'
 import { logout, type AuthSession } from '../api/auth'
-import { Alert } from '../components/Alert'
 import { PasswordChangeForm } from '../components/PasswordChangeForm'
 import { PublicLayout } from '../components/PublicLayout'
 
@@ -15,16 +13,9 @@ type CambioObligatorioPageProps = {
  * cualquier otra sección. El servidor también lo exige.
  */
 export function CambioObligatorioPage({ session, onChanged, onSignedOut }: CambioObligatorioPageProps) {
-  const [logoutError, setLogoutError] = useState<string>()
-
   async function handleLogout() {
-    setLogoutError(undefined)
-    try {
-      await logout()
-      onSignedOut()
-    } catch {
-      setLogoutError('No se pudo cerrar la sesión. Intenta de nuevo.')
-    }
+    await logout()
+    onSignedOut()
   }
 
   const userArea = (
@@ -48,7 +39,6 @@ export function CambioObligatorioPage({ session, onChanged, onSignedOut }: Cambi
               continuar. Debe tener al menos 8 caracteres y no contener tu boleta.
             </p>
           </div>
-          {logoutError && <Alert notice={{ tone: 'error', message: logoutError }} />}
           <PasswordChangeForm boleta={session.user.boleta} isTemporary onChanged={onChanged} />
         </section>
       </div>
