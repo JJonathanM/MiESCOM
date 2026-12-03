@@ -28,26 +28,23 @@ param(
 
     # Solo para pruebas con otros contenedores o puertos.
     [string] $Contenedor = 'miescom-mysql',
-    [string] $MailpitUrl = 'http://localhost:8025'
+    [string] $MailpitUrl
 )
 
-$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\_comun.ps1"
 
-$envFile = Join-Path (Split-Path $PSScriptRoot -Parent) '.env'
-if (-not (Test-Path $envFile)) {
-    throw "No existe el archivo .env. Copia .env.example como .env (ver la guía rápida)."
+$config = Read-Config
+if (-not $config -or -not (Get-Valor $config 'MYSQL_PASSWORD')) {
+    throw "No existe el archivo .env o no tiene MYSQL_PASSWORD. Copia .env.example como .env (ver la guía rápida)."
 }
-$match = Select-String -Path $envFile -Pattern '^MYSQL_PASSWORD=(.*)$'
-if (-not $match) {
-    throw "El archivo .env no tiene MYSQL_PASSWORD."
-}
-$password = $match.Matches[0].Groups[1].Value
+if (-not $MailpitUrl) { $MailpitUrl = "http://localhost:$(Get-Valor $config 'MAILPIT_WEB_PORT' '8025')" }
+$password = Get-Valor $config 'MYSQL_PASSWORD'
 
 # La boleta ya se validó como 10 dígitos, así que puede ir en el SQL sin riesgo.
 $filtro = if ($Boleta) { "WHERE boleta = '$Boleta'" } else { '' }
 $sql = "DELETE FROM usuario $filtro; SELECT ROW_COUNT();"
 
-$borradas = docker exec -e "MYSQL_PWD=$password" $Contenedor mysql -u miescom -N miescom -e $sql
+$borradas = Invoke-Externo { docker exec -e "MYSQL_PWD=$password" $Contenedor mysql -u miescom -N miescom -e $sql } -Modo Salida
 if ($LASTEXITCODE -ne 0) {
     throw "No se pudo entrar a MySQL. ¿Está abierto Docker Desktop y corriendo la base de datos? (docker compose up -d)"
 }

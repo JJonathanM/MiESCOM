@@ -37,6 +37,8 @@ appsettings.Staging.json
 *.xls
 # Si hace falta versionar datos ficticios, ponerlos aqui:
 !**/seed-data/**
+# Alumnos de prueba INVENTADOS (nunca datos reales):
+!database/datos-prueba.csv
 backups/
 dumps/
 uploads/

@@ -30,8 +30,23 @@ builder.Services.AddSingleton(sessionSettings);
 builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddSingleton<PasswordHasher>();
-builder.Services.AddSingleton(EmailSettings.FromConfiguration(builder.Configuration, builder.Environment));
-builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+
+// Correo: Mailpit en desarrollo (por defecto), la API institucional MSMail o un servidor SMTP.
+var emailSettings = EmailSettings.FromConfiguration(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(emailSettings);
+if (emailSettings.Provider == EmailProvider.MSMail)
+{
+    builder.Services.AddHttpClient(MSMailEmailSender.HttpClientName, client =>
+    {
+        client.BaseAddress = emailSettings.MSMail!.BaseUrl;
+        client.Timeout = TimeSpan.FromSeconds(20);
+    });
+    builder.Services.AddSingleton<IEmailSender, MSMailEmailSender>();
+}
+else
+{
+    builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+}
 builder.Services.AddProblemDetails();
 
 // Autenticación con tokens JWT en el encabezado Authorization: Bearer.
@@ -81,6 +96,15 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+app.Logger.LogInformation(
+    "Correos: {Proveedor}.",
+    emailSettings.Provider switch
+    {
+        EmailProvider.Mailpit => "Mailpit (se ven en http://localhost:8025; no se envían a nadie)",
+        EmailProvider.MSMail => $"API institucional MSMail ({emailSettings.MSMail!.BaseUrl})",
+        _ => $"SMTP ({emailSettings.Smtp!.Host})",
+    });
 
 if (jwtSettings.IsKeyGenerated)
 {

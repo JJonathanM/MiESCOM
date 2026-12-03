@@ -6,7 +6,7 @@
 -- Para regenerarlo después de una migración nueva:
 --   dotnet ef migrations script --project backend/MiESCOM.Api -o database/schema.sql
 --
--- Los alumnos de prueba (datos inventados) están en backend/MiESCOM.Api/Data/DatosDePrueba.cs.
+-- Los alumnos de prueba (datos inventados) están en database/datos-prueba.csv.
 
 CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory` (
     `migration_id` varchar(150) NOT NULL,

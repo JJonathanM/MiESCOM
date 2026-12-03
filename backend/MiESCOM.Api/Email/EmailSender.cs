@@ -10,22 +10,25 @@ public interface IEmailSender
     Task SendAsync(EmailMessage message, CancellationToken cancellationToken);
 }
 
-/// <summary>Envía correos por SMTP con MailKit.</summary>
+/// <summary>Envía correos por SMTP con MailKit (Mailpit en desarrollo o un servidor SMTP).</summary>
 public sealed class SmtpEmailSender(EmailSettings settings) : IEmailSender
 {
+    private readonly SmtpOptions smtp = settings.Smtp
+        ?? throw new InvalidOperationException("Falta la configuración SMTP.");
+
     public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken)
     {
         var mime = new MimeMessage();
-        mime.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
+        mime.From.Add(new MailboxAddress(smtp.FromName, smtp.FromAddress));
         mime.To.Add(new MailboxAddress(message.ToName, message.ToAddress));
         mime.Subject = message.Subject;
         mime.Body = new BodyBuilder { TextBody = message.TextBody, HtmlBody = message.HtmlBody }.ToMessageBody();
 
         using var client = new SmtpClient { Timeout = 15_000 };
-        await client.ConnectAsync(settings.Host, settings.Port, settings.Security, cancellationToken);
-        if (!string.IsNullOrEmpty(settings.User))
+        await client.ConnectAsync(smtp.Host, smtp.Port, smtp.Security, cancellationToken);
+        if (!string.IsNullOrEmpty(smtp.User))
         {
-            await client.AuthenticateAsync(settings.User, settings.Password ?? "", cancellationToken);
+            await client.AuthenticateAsync(smtp.User, smtp.Password ?? "", cancellationToken);
         }
         await client.SendAsync(mime, cancellationToken);
         await client.DisconnectAsync(quit: true, cancellationToken);

@@ -7,10 +7,11 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // El navegador solo habla con Vite, así que la cookie de sesión es del mismo
-    // origen y no hace falta configurar CORS en el backend.
+    // El navegador solo habla con Vite, así que el token viaja al mismo origen y no hace falta
+    // configurar CORS en el backend. scripts/iniciar.ps1 indica el puerto del backend con
+    // MIESCOM_API_URL (por defecto, 5080).
     proxy: {
-      '/api': 'http://localhost:5080',
+      '/api': process.env.MIESCOM_API_URL ?? 'http://localhost:5080',
     },
   },
 })
