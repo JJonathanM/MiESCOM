@@ -2,7 +2,13 @@
 
 Página web para el registro de alumnos en actividades culturales y deportivas, con planes de sumar otros servicios más adelante.
 
-> **Estado: prueba de concepto.** Funcionan el registro de usuario con contraseña temporal por correo, el inicio de sesión, el cambio de contraseña y la consulta de "Mi perfil" con datos de MySQL. En desarrollo se usan alumnos inventados.
+> **Versión 1.0, primera versión estable.** Funcionan:
+> - el registro de usuario con contraseña temporal por correo (API MSMail de la ESCOM);
+> - el inicio de sesión con JWT y el cambio de contraseña;
+> - la consulta de "Mi perfil" con datos de MySQL;
+> - los endpoints privados de integración.
+>
+> En desarrollo se usan alumnos inventados. Para publicarlo, ver [Producción](#producción).
 
 ## Requisitos
 
@@ -82,9 +88,14 @@ El login entrega un **token JWT** (15 minutos, se renueva con la actividad). Las
 | POST | `/api/auth/cambiar-password` | JWT de alumno |
 | GET | `/api/alumnos/me`, `/api/alumnos/{boleta}` | JWT de alumno; solo sus propios datos (otra boleta → 403) |
 | POST | `/api/auth/integracion/token` | Credenciales de integración (`Integracion:ClientId` y `Integracion:ClientSecret`, fuera del repo) |
-| POST | `/api/integraciones/alumnos` | JWT de integración. Endpoint privado para los sistemas del profesor; el frontend no lo usa |
+| POST | `/api/integraciones/alumnos` | JWT de integración. Da de alta o actualiza un alumno |
+| GET | `/api/integraciones/{boleta}` | JWT de integración. Datos de cualquier alumno |
+
+Los endpoints de integración son privados, para los sistemas del profesor, y el frontend no los usa.
 
 La llave para firmar los tokens va en `JWT_KEY` del `.env`; `iniciar.ps1` la genera la primera vez. Sin ella, el backend genera una al arrancar y hay que volver a iniciar sesión después de reiniciarlo.
+
+**Swagger:** en desarrollo, la documentación interactiva de la API está en `http://localhost:5080`. Para probar un endpoint protegido, pega el token en **Authorize**.
 
 ## Estructura
 
@@ -97,7 +108,7 @@ backend/MiESCOM.Api/
 ├── Program.cs                       # Configuración: base de datos, JWT, políticas, límites de intentos
 ├── Auth/                            # Login, registro, cambio de contraseña, tokens JWT
 ├── Alumnos/                         # GET del perfil (solo datos propios) y lectura de la CURP
-├── Integraciones/                   # POST privado para sistemas externos
+├── Integraciones/                   # POST y GET privados para sistemas externos
 ├── Data/                            # Tablas (Entity Framework Core), migraciones y datos de prueba
 └── Email/                           # Envío de correos: API MSMail, SMTP (MailKit) o Mailpit
 frontend/src/
@@ -114,8 +125,40 @@ frontend/src/
 3. Al reiniciar el backend en desarrollo, la migración se aplica sola.
 4. Actualiza el SQL de referencia: `dotnet ef migrations script --project backend/MiESCOM.Api -o database/schema.sql`.
 
+## Producción
+
+Fuera de desarrollo, el backend no crea tablas, no carga alumnos de prueba y no muestra Swagger.
+
+**1. Base de datos.** Crea una base vacía en MySQL 8 y aplica `database/schema.sql` una sola vez. Crea las tablas y registra la migración. Cuando haya migraciones nuevas, genera el script con `dotnet ef migrations script --idempotent --project backend/MiESCOM.Api` y aplícalo; se puede correr sobre una base que ya tiene las anteriores.
+
+**2. Configuración.** Va en variables de entorno (`__` separa las secciones):
+
+| Variable | Valor |
+|---|---|
+| `ConnectionStrings__MiEscom` | Cadena de conexión a MySQL |
+| `Jwt__Key` | Llave aleatoria de al menos 32 caracteres para firmar los tokens |
+| `Email__Proveedor` | `MSMail`, o `Smtp` con `Email__Host`, `Email__Port`, `Email__User`, `Email__Password` y `Email__FromAddress` |
+| `MSMail__Id`, `MSMail__Name`, `MSMail__Code` | Credenciales de la API de correo |
+| `Email__LoginUrl` | Dirección pública de la página, para el enlace del correo |
+| `Integracion__ClientId`, `Integracion__ClientSecret` | Credenciales de los endpoints de integración. Sin ellas, esos endpoints quedan desactivados |
+
+Si falta una obligatoria, el backend no arranca y dice cuál.
+
+**3. Compilar.**
+- **Backend:** `dotnet publish backend/MiESCOM.Api -c Release -o publish/api`. Se ejecuta con `dotnet MiESCOM.Api.dll`.
+- **Frontend:** en `frontend`, corre `npm ci` y `npm run build`. El resultado queda en `frontend/dist`.
+
+**4. Servidor web.** Sirve el frontend y el backend en el mismo dominio, con HTTPS:
+- Las rutas `/api/*` van al backend.
+- Cualquier otra ruta que no sea un archivo responde `index.html`, porque el frontend usa rutas como `/registro` y `/perfil`.
+- **Detrás de un proxy inverso** (nginx, Apache):
+  - Pon `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`. Así el límite de intentos cuenta la IP de cada usuario. Sin esa variable, todos comparten el límite del proxy.
+  - Deja el backend accesible solo desde el proxy.
+
+**5. Alumnos.** La base empieza vacía: nadie puede registrarse hasta que se carguen alumnos. Por ahora se agregan con `POST /api/integraciones/alumnos`; el importador del Excel está pendiente.
+
 ## Cómo trabajamos
 
-- `main` siempre debe funcionar y no recibe pushes directos.
+- `main` siempre debe funcionar y no recibe pushes directos. Cada versión que pasa a producción lleva una etiqueta (`v1.0.0`, `v1.1.0`…).
 - Cada cambio va en una rama corta (`feat/...`, `fix/...`, `docs/...`) y entra por pull request con la revisión de la otra persona.
 - Nunca subas secretos ni datos reales de alumnos. Los datos de prueba deben ser inventados.
