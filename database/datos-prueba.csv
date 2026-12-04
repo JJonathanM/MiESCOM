@@ -1,0 +1,9 @@
+# Alumnos de prueba INVENTADOS para desarrollo. Nunca pongas aquí datos reales: este archivo está en el repo, que es público.
+# Para usar datos reales (por ejemplo, tu correo), copia este archivo FUERA del repo y pon su ruta en DATOS_PRUEBA_ARCHIVO (.env).
+# Una línea por alumno. Solo boleta, primer_apellido y nombre son obligatorias; las demás columnas pueden ir vacías.
+# Si un valor lleva comas (como los grupos), va entre comillas: "7CM4, 8CM1". Los decimales usan punto: 8.92.
+# Se puede editar en Excel y guardar como "CSV UTF-8 (delimitado por comas)".
+boleta,primer_apellido,segundo_apellido,nombre,correo_institucional,correo_personal,periodo_ingreso,curp,nacionalidad,telefono,celular,periodo,programa_clave,programa_nombre,plan,turno,inscripcion,semestre_minimo,semestre_maximo,tipo_alumno,periodos_cursados,promedio,creditos,creditos_inscritos,materias_reprobadas,materias_desfasadas,materias_cursadas,materias_no_cursadas,materias_acreditadas,carga,carga_inscrita,grupos,grupos_recursamiento
+2099630001,Prueba,Demo,Alumno de,aprueba@alumno.example.edu,alumno.prueba@example.com,20232,PRDA030502HDFRRLA1,MEXICANA,,5500000001,20271,C,ING. EN SIS. COMPUTACIONALES,20,MATUTINO,ReInscrito,7,8,I,7,8.92,245.50,40.50,1,1,45,2,44,normal,6,"7CM4, 8CM1",
+2099630002,Ejemplo,Ficticia,María de la Luz,,maria.ejemplo@example.com,20271,EIFL070815MDFJCZA3,MEXICANA,,,20271,C,ING. EN SIS. COMPUTACIONALES,20,VESPERTINO,Inscrito,1,1,R,1,,,45.00,,,,,,normal,6,1CV2,
+2099630003,Sincorreo,,Juan,,,20271,,,,,,,,,,,,,,,,,,,,,,,,,,
