@@ -12,6 +12,10 @@ export default defineConfig({
     // MIESCOM_API_URL (por defecto, 5080).
     proxy: {
       '/api': process.env.MIESCOM_API_URL ?? 'http://localhost:5080',
+      '/clubes-api': {
+        target: process.env.CLUBES_API_URL ?? 'http://localhost:5081',
+        rewrite: (path) => path.replace(/^\/clubes-api/, ''),
+      },
     },
   },
 })

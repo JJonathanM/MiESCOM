@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { logout, type AuthSession } from '../api/auth'
 import type { SessionContext } from '../hooks/useSession'
-import { CloseIcon, HomeIcon, LogoutIcon, MenuIcon, UserIcon } from './icons'
+import { ActivityIcon, CloseIcon, HomeIcon, LogoutIcon, MenuIcon, UserIcon } from './icons'
 import { SiteFooter } from './SiteFooter'
 import { SiteHeader } from './SiteHeader'
 
 // Para agregar una sección al menú: añadirla aquí y registrar su ruta en App.tsx.
 const NAV_ITEMS = [
   { to: '/inicio', label: 'Inicio', Icon: HomeIcon },
+  { to: '/actividades', label: 'Actividades', Icon: ActivityIcon },
   { to: '/perfil', label: 'Mi perfil', Icon: UserIcon },
 ]
 

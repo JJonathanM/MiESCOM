@@ -1,4 +1,4 @@
-﻿# Funciones compartidas por los scripts de MiESCOM (iniciar, detener, correo, reiniciar-registro).
+# Funciones compartidas por los scripts de MiESCOM (iniciar, detener, correo, reiniciar-registro).
 # No se ejecuta solo: los demás scripts lo cargan con ". $PSScriptRoot\_comun.ps1".
 
 $ErrorActionPreference = 'Stop'
@@ -220,6 +220,7 @@ function Start-Backend($config, [switch] $Minimizado) {
 
 function Start-Frontend($config, [switch] $Minimizado) {
     $env:MIESCOM_API_URL = "http://localhost:$(Get-Valor $config 'BACKEND_PUERTO' '5080')"
+    $env:CLUBES_API_URL = Get-Valor $config 'CLUBES_API_URL' 'http://localhost:5081'
     $puerto = Get-Valor $config 'FRONTEND_PUERTO' '5173'
     Start-Ventana 'frontend' (Join-Path $script:Raiz 'frontend') "npm.cmd run dev -- --port $puerto --strictPort" -Minimizado:$Minimizado
 }

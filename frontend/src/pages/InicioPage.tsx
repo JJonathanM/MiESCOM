@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router'
 import { Alert, type Notice } from '../components/Alert'
-import { UserIcon } from '../components/icons'
+import { ActivityIcon, UserIcon } from '../components/icons'
 import { useSession } from '../hooks/useSession'
 
 export function InicioPage() {
@@ -18,10 +18,15 @@ export function InicioPage() {
 
       {notice && <Alert notice={notice} />}
 
-      <section className="card" aria-labelledby="proximamente">
-        <h2 id="proximamente">Actividades</h2>
-        <p>Pronto podrás consultar las convocatorias e inscribirte a actividades desde aquí.</p>
-      </section>
+      <Link className="shortcut" to="/actividades">
+        <ActivityIcon className="shortcut__icon" />
+        <span>
+          <span className="shortcut__title">Actividades culturales y deportivas</span>
+          <span className="shortcut__text">
+            Consulta las disciplinas ofertadas y solicita tu inscripción.
+          </span>
+        </span>
+      </Link>
 
       <Link className="shortcut" to="/perfil">
         <UserIcon className="shortcut__icon" />

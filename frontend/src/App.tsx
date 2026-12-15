@@ -5,6 +5,7 @@ import type { Notice } from './components/Alert'
 import { AppLayout } from './components/AppLayout'
 import { PublicLayout } from './components/PublicLayout'
 import { SessionTimeout } from './components/SessionTimeout'
+import { ActividadesPage } from './pages/ActividadesPage'
 import { CambiarPasswordPage } from './pages/CambiarPasswordPage'
 import { CambioObligatorioPage } from './pages/CambioObligatorioPage'
 import { InicioPage } from './pages/InicioPage'
@@ -109,6 +110,7 @@ function App() {
           element={<AppLayout session={auth} onSessionChange={signIn} onSignedOut={() => signOut()} />}
         >
           <Route path="/inicio" element={<InicioPage />} />
+          <Route path="/actividades" element={<ActividadesPage />} />
           <Route path="/perfil" element={<PerfilPage />} />
           <Route path="/perfil/contrasena" element={<CambiarPasswordPage />} />
           <Route path="*" element={<Navigate to="/inicio" replace />} />

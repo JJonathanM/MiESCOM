@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+[Bb]in/
+[Oo]bj/
+node_modules/
+dist/
+*.log
+*.user
+.vs/
