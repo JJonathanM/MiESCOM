@@ -1,5 +1,6 @@
-# Base de datos independiente para el microservicio de Gestión de Clubes y Actividades.
-# Usa el puerto 3307 en 127.0.0.1 para convivir sin conflictos con el MySQL de MiESCOM (3306).
+# Base de datos del servicio de clubes y actividades, aparte de la de MiESCOM (3306).
+# Usa el .env de la raíz del repositorio, el mismo de MiESCOM. La levanta scripts/iniciar.ps1; a mano:
+#   docker compose --env-file ../.env up -d
 services:
   mysql-clubes:
     image: mysql:8.4
@@ -8,10 +9,10 @@ services:
     environment:
       MYSQL_DATABASE: miescom_clubes
       MYSQL_USER: miescom_clubes
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Falta MYSQL_PASSWORD en .env}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en .env}
+      MYSQL_PASSWORD: ${CLUBES_MYSQL_PASSWORD:?Falta CLUBES_MYSQL_PASSWORD en el .env de la raíz (lo genera scripts/iniciar.ps1)}
+      MYSQL_ROOT_PASSWORD: ${CLUBES_MYSQL_ROOT_PASSWORD:?Falta CLUBES_MYSQL_ROOT_PASSWORD en el .env de la raíz (lo genera scripts/iniciar.ps1)}
     ports:
-      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+      - "127.0.0.1:${CLUBES_MYSQL_PORT:-3307}:3306"
     volumes:
       - miescom_clubes_mysql:/var/lib/mysql
     healthcheck:

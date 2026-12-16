@@ -1,4 +1,4 @@
-# Funciones compartidas por los scripts de MiESCOM (iniciar, detener, correo, reiniciar-registro).
+﻿# Funciones compartidas por los scripts de MiESCOM (iniciar, detener, correo, reiniciar-registro).
 # No se ejecuta solo: los demás scripts lo cargan con ". $PSScriptRoot\_comun.ps1".
 
 $ErrorActionPreference = 'Stop'

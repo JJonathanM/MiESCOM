@@ -4,11 +4,8 @@ export type Notice = {
 }
 
 export function Alert({ notice }: { notice: Notice }) {
-  const className = notice.tone === 'error' ? 'alert' : `alert alert--${notice.tone}`
-  const role = notice.tone === 'error' ? 'alert' : 'status'
-
   return (
-    <p className={className} role={role}>
+    <p className={`alert alert--${notice.tone}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
       {notice.message}
     </p>
   )

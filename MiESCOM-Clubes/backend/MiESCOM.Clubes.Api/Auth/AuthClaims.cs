@@ -14,12 +14,24 @@ public static class AuthClaims
 
     public const string AlumnoRole = "alumno";
     public const string PresidenteRole = "PRESIDENTE";
+    public const string ProfesorRole = "PROFESOR";
+    public const string PaeRole = "PAE";
     public const string AdminRole = "ADMIN";
+
+    /// <summary>
+    /// Roles con cuenta en este servicio. El presidente, el profesor y el PAE son responsables de
+    /// una actividad y pueden hacer lo mismo en ella.
+    /// </summary>
+    public static readonly string[] RolesGestion = [PresidenteRole, ProfesorRole, PaeRole, AdminRole];
 
     public const string AlumnoPolicy = "Alumno";
     public const string GestionPolicy = "Gestion";
+    public const string AdminPolicy = "Admin";
 
     public static string Boleta(this ClaimsPrincipal user) => user.FindFirstValue(Subject)!;
+
+    /// <summary>Id de la cuenta de gestión (GestionTokenValidation ya comprobó que existe).</summary>
+    public static int CuentaGestionId(this ClaimsPrincipal user) => int.Parse(user.FindFirstValue(Subject)!);
 
     public static string DisplayNameOrEmpty(this ClaimsPrincipal user) =>
         user.FindFirstValue(DisplayName) ?? string.Empty;
@@ -34,4 +46,7 @@ public static class AuthClaims
     }
 
     public static bool IsAdmin(this ClaimsPrincipal user) => user.IsInRole(AdminRole);
+
+    public static bool PuedeGestionar(this ClaimsPrincipal user, int actividadId) =>
+        user.IsAdmin() || user.ManagedActividadId() == actividadId;
 }

@@ -23,17 +23,19 @@ public static class InscripcionesAlumnoEndpoints
         CancellationToken cancellationToken)
     {
         var boleta = user.Boleta();
+        var hoy = HoraEscom.Hoy();
 
         var items = await db.Inscripciones
             .AsNoTracking()
-            .Where(i => i.Boleta == boleta && i.Estado != Inscripcion.EstadoCancelada)
+            .Where(i => i.Boleta == boleta && i.Estado != Inscripcion.EstadoCancelada && i.Periodo.Fin >= hoy)
+            .Include(i => i.Periodo)
             .Include(i => i.Actividad)
             .Include(i => i.Modalidad)
+            .Include(i => i.Asistencias).ThenInclude(a => a.Sesion).ThenInclude(s => s.Horario)
             .OrderByDescending(i => i.SolicitadaEn)
-            .Select(i => ToDto(i))
             .ToListAsync(cancellationToken);
 
-        return Results.Ok(items);
+        return Results.Ok(items.Select(ToDto));
     }
 
     private static async Task<IResult> SolicitarInscripcion(
@@ -43,6 +45,11 @@ public static class InscripcionesAlumnoEndpoints
         MiEscomClient miEscom,
         CancellationToken cancellationToken)
     {
+        if (request.ActividadId is null && string.IsNullOrWhiteSpace(request.ActividadSlug))
+        {
+            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, detail: "Indica la actividad.");
+        }
+
         var actividad = await db.Actividades
             .Include(a => a.Modalidades)
             .FirstOrDefaultAsync(
@@ -72,34 +79,59 @@ public static class InscripcionesAlumnoEndpoints
             }
             modalidadId = modalidad.Id;
         }
+        else if (request.ModalidadId.HasValue || !string.IsNullOrWhiteSpace(request.ModalidadSlug))
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: $"{actividad.Nombre} no tiene modalidades.");
+        }
+
+        var periodo = await db.Periodos.ConSolicitudesAbiertasAsync(cancellationToken);
+        if (periodo is null)
+        {
+            return Respuestas.Conflicto("Por ahora no se reciben solicitudes.");
+        }
 
         var boleta = user.Boleta();
 
+        var dadoDeBaja = await db.Inscripciones.AnyAsync(
+            i => i.Boleta == boleta
+                && i.PeriodoId == periodo.Id
+                && i.ActividadId == actividad.Id
+                && i.Estado == Inscripcion.EstadoBajaPorFaltas,
+            cancellationToken);
+        if (dadoDeBaja)
+        {
+            return Respuestas.Conflicto(
+                $"Te dieron de baja de {actividad.Nombre} por faltas. Podrás volver a solicitar el próximo semestre.");
+        }
+
         var yaExiste = await db.Inscripciones.AnyAsync(
             i => i.Boleta == boleta
+                && i.PeriodoId == periodo.Id
                 && i.ActividadId == actividad.Id
                 && i.ModalidadId == modalidadId
-                && i.Estado != Inscripcion.EstadoCancelada,
+                && i.Estado != Inscripcion.EstadoCancelada
+                && i.Estado != Inscripcion.EstadoNoSePresento,
             cancellationToken);
 
         if (yaExiste)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                detail: "Ya tienes una solicitud activa para esta actividad.");
+            return YaSolicitada();
         }
 
-        var alumnoInfo = await miEscom.ObtenerAlumnoAsync(boleta, cancellationToken);
-        var nombreAlumno = !string.IsNullOrWhiteSpace(alumnoInfo?.NombreCompleto)
-            ? alumnoInfo.NombreCompleto
+        var respuesta = await miEscom.ObtenerAlumnoAsync(boleta, cancellationToken);
+        var nombreAlumno = !string.IsNullOrWhiteSpace(respuesta.Alumno?.NombreCompleto)
+            ? respuesta.Alumno.NombreCompleto
             : !string.IsNullOrWhiteSpace(user.DisplayNameOrEmpty())
                 ? user.DisplayNameOrEmpty()
                 : $"Alumno {boleta}";
 
         var inscripcion = new Inscripcion
         {
-            ActividadId = actividad.Id,
-            ModalidadId = modalidadId,
+            Periodo = periodo,
+            Actividad = actividad,
+            Modalidad = modalidad,
             Boleta = boleta,
             NombreAlumno = nombreAlumno,
             Estado = Inscripcion.EstadoPendiente,
@@ -107,13 +139,29 @@ public static class InscripcionesAlumnoEndpoints
         };
 
         db.Inscripciones.Add(inscripcion);
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (ClubesDbContext.EsDuplicado(ex))
+        {
+            // Dos solicitudes iguales al mismo tiempo (por ejemplo, doble clic).
+            return YaSolicitada();
+        }
 
-        inscripcion.Actividad = actividad;
-        inscripcion.Modalidad = modalidad;
+        // No estar inscrito no impide solicitar: gestión lo ve marcado.
+        if (respuesta.Respondio)
+        {
+            await Alumno.GuardarEstatusAsync(db, boleta, respuesta.Alumno?.Periodo, cancellationToken);
+        }
 
         return Results.Created($"/api/inscripciones/{inscripcion.Id}", ToDto(inscripcion));
     }
+
+    private static IResult YaSolicitada() =>
+        Results.Problem(
+            statusCode: StatusCodes.Status409Conflict,
+            detail: "Ya tienes una solicitud activa para esta actividad.");
 
     private static async Task<IResult> CancelarSolicitud(
         int id,
@@ -139,20 +187,29 @@ public static class InscripcionesAlumnoEndpoints
                 detail: "Tu inscripción ya fue aceptada; solicita tu baja directamente con la administración.");
         }
 
-        if (inscripcion.Estado == Inscripcion.EstadoCancelada)
+        // Ya no está en pie: la canceló antes o se cerró.
+        if (inscripcion.Estado is Inscripcion.EstadoCancelada
+            or Inscripcion.EstadoNoSePresento
+            or Inscripcion.EstadoBajaPorFaltas)
         {
             return Results.NoContent();
         }
 
         inscripcion.Estado = Inscripcion.EstadoCancelada;
         inscripcion.CanceladaEn = DateTime.UtcNow;
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await db.GuardarSiNoCambioAsync(cancellationToken))
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                detail: "Tu solicitud acaba de cambiar y no se canceló. Revisa su estado.");
+        }
 
         return Results.NoContent();
     }
 
     private static InscripcionAlumnoDto ToDto(Inscripcion i) => new(
         i.Id,
+        i.Periodo.Clave,
         i.ActividadId,
         i.Actividad.Slug,
         i.Actividad.Nombre,
@@ -164,7 +221,10 @@ public static class InscripcionesAlumnoEndpoints
         i.CitaFechaHora,
         i.CitaLugar,
         i.CitaMensaje,
-        i.AceptadaEn);
+        i.AceptadaEn,
+        i.Estado is Inscripcion.EstadoAceptado or Inscripcion.EstadoBajaPorFaltas
+            ? ResumenAsistencia.De(i.Asistencias)
+            : null);
 
     public sealed record SolicitarInscripcionRequest(
         int? ActividadId,
@@ -174,6 +234,7 @@ public static class InscripcionesAlumnoEndpoints
 
     public sealed record InscripcionAlumnoDto(
         int Id,
+        string Periodo,
         int ActividadId,
         string ActividadSlug,
         string ActividadNombre,
@@ -185,5 +246,6 @@ public static class InscripcionesAlumnoEndpoints
         DateTime? CitaFechaHora,
         string? CitaLugar,
         string? CitaMensaje,
-        DateTime? AceptadaEn);
+        DateTime? AceptadaEn,
+        ResumenAsistencia? Asistencia);
 }

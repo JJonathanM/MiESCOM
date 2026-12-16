@@ -6,10 +6,8 @@ using MiESCOM.Clubes.Api.Data;
 namespace MiESCOM.Clubes.Api.Auth;
 
 /// <summary>Emite tokens JWT para cuentas del portal de gestión (presidentes y administración).</summary>
-public sealed class TokenService(JwtSettings settings)
+public sealed class TokenService(JwtSettings settings, SessionSettings session)
 {
-    private static readonly TimeSpan GestionLifetime = TimeSpan.FromHours(8);
-
     private readonly SigningCredentials credentials = new(settings.Key, SecurityAlgorithms.HmacSha256);
     private readonly JwtSecurityTokenHandler handler = new();
 
@@ -34,7 +32,7 @@ public sealed class TokenService(JwtSettings settings)
             audience: settings.Audience,
             claims: claims,
             notBefore: now,
-            expires: now.Add(GestionLifetime),
+            expires: now.Add(session.IdleTimeout),
             signingCredentials: credentials);
 
         return handler.WriteToken(token);

@@ -7,11 +7,16 @@ namespace MiESCOM.Clubes.Api.Endpoints;
 
 public static class GestionAuthEndpoints
 {
+    public const string LoginRateLimit = "login-gestion";
+
+    private const int MaxFailedAttempts = 5;
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
     public static void MapGestionAuthEndpoints(this IEndpointRouteBuilder app)
     {
         var auth = app.MapGroup("/api/gestion/auth");
 
-        auth.MapPost("/login", Login);
+        auth.MapPost("/login", Login).RequireRateLimiting(LoginRateLimit);
         auth.MapGet("/me", Me).RequireAuthorization(AuthClaims.GestionPolicy);
     }
 
@@ -20,6 +25,7 @@ public static class GestionAuthEndpoints
         ClubesDbContext db,
         PasswordHasher hasher,
         TokenService tokens,
+        SessionSettings session,
         CancellationToken cancellationToken)
     {
         var correo = request.Correo?.Trim().ToLowerInvariant() ?? "";
@@ -36,19 +42,54 @@ public static class GestionAuthEndpoints
             .Include(u => u.Actividad)
             .FirstOrDefaultAsync(u => u.Correo == correo && u.Activo, cancellationToken);
 
-        if (usuario is null || !hasher.Verify(password, usuario.PasswordHash))
+        if (usuario is null)
         {
+            hasher.SimulateVerify(password);
             return Results.Unauthorized();
         }
 
-        var token = tokens.ForGestion(usuario);
-        return Results.Ok(ToResponse(usuario, token));
+        var now = DateTime.UtcNow;
+        if (usuario.BloqueadoHasta > now)
+        {
+            return Locked(usuario.BloqueadoHasta.Value - now);
+        }
+
+        if (!hasher.Verify(password, usuario.PasswordHash))
+        {
+            usuario.IntentosFallidos++;
+            if (usuario.IntentosFallidos >= MaxFailedAttempts)
+            {
+                usuario.IntentosFallidos = 0;
+                usuario.BloqueadoHasta = now + LockoutDuration;
+                await db.SaveChangesAsync(cancellationToken);
+                return Locked(LockoutDuration);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Unauthorized();
+        }
+
+        usuario.IntentosFallidos = 0;
+        usuario.BloqueadoHasta = null;
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Results.Ok(ToResponse(usuario, tokens, session));
+    }
+
+    private static IResult Locked(TimeSpan remaining)
+    {
+        var minutes = Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
+        return Results.Problem(
+            statusCode: StatusCodes.Status423Locked,
+            detail: $"Por seguridad, la cuenta se bloqueó tras {MaxFailedAttempts} intentos fallidos. " +
+                $"Intenta de nuevo en {minutes} {(minutes == 1 ? "minuto" : "minutos")}.");
     }
 
     private static async Task<IResult> Me(
         ClaimsPrincipal user,
         ClubesDbContext db,
         TokenService tokens,
+        SessionSettings session,
         CancellationToken cancellationToken)
     {
         if (!int.TryParse(user.FindFirstValue(AuthClaims.Subject), out var id))
@@ -66,17 +107,18 @@ public static class GestionAuthEndpoints
             return Results.Unauthorized();
         }
 
-        return Results.Ok(ToResponse(usuario, tokens.ForGestion(usuario)));
+        return Results.Ok(ToResponse(usuario, tokens, session));
     }
 
-    private static GestionSessionResponse ToResponse(UsuarioGestion u, string token) => new(
+    private static GestionSessionResponse ToResponse(UsuarioGestion u, TokenService tokens, SessionSettings session) => new(
         u.Id,
         u.Correo,
         u.Nombre,
         u.Rol,
         u.ActividadId,
         u.Actividad?.Nombre,
-        token);
+        tokens.ForGestion(u),
+        (int)session.IdleTimeout.TotalSeconds);
 
     public sealed record LoginGestionRequest(string? Correo, string? Password);
 
@@ -87,5 +129,6 @@ public static class GestionAuthEndpoints
         string Rol,
         int? ActividadId,
         string? ActividadNombre,
-        string Token);
+        string Token,
+        int IdleTimeoutSeconds);
 }
